@@ -1,10 +1,13 @@
 name: Supabase keepalive
 
-# Supabase's free tier pauses a project after 7 days with no activity.
-# This pings the project's REST API every 3 days so it never goes idle
-# long enough to trigger that. Hitting /rest/v1/ (PostgREST's root) is
-# enough — it touches the live DB connection without needing read access
-# to any specific table, so it works regardless of RLS policies.
+# Supabase's free tier pauses a project after a week or two with no real
+# database activity. This used to just hit /rest/v1/ (PostgREST's root),
+# on the assumption that touches the live DB connection — it doesn't:
+# that route is answered by the API gateway's own auth check before any
+# query reaches Postgres, so it never counted as activity and the project
+# still paused (confirmed 2026-12-06, after ~15 days with nothing but
+# these pings hitting it). Querying a real table through PostgREST does
+# reach the database, so that's what this does now, every 3 days.
 
 on:
   schedule:
@@ -15,14 +18,16 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase REST API
+      - name: Query a real table to keep the database active
         run: |
-          code=$(curl -s -o /dev/null -w "%{http_code}" \
-            "${SUPABASE_URL}/rest/v1/" \
+          code=$(curl -s -o /tmp/resp.json -w "%{http_code}" \
+            "${SUPABASE_URL}/rest/v1/account_master?select=key&limit=1" \
             -H "apikey: ${SUPABASE_ANON_KEY}")
           echo "Supabase responded with HTTP $code"
-          if [ "$code" -ge 500 ]; then
-            echo "::error::Supabase keepalive ping failed (HTTP $code)"
+          cat /tmp/resp.json
+          echo
+          if [ "$code" -ge 400 ]; then
+            echo "::error::Supabase keepalive query failed (HTTP $code)"
             exit 1
           fi
         env:
