@@ -24,6 +24,7 @@ from core.storage import (
     save_investment_policy, get_investment_policies, save_investment_snapshot,
     get_investment_snapshots, get_investment_snapshot_funds, delete_investment_snapshot,
     get_latest_note_scans, get_note_scan_days, get_note_scan_runs,
+    get_cc_statement_cycles,
     get_conn,
 )
 from core.categorize import categorize, apply_correction, is_office_for_category
@@ -431,7 +432,7 @@ st.caption(_deploy_info())
 # before it painted anything. This pills control reruns the script with only
 # the chosen section active, so the app opens in a couple of seconds.
 _TAB_LABELS = [
-    "📥 Upload", "📁 Uploads", "🗂️ Note Coverage", "🏷️ Review & Categorize", "🏦 Accounts", "🎭 Parties",
+    "📥 Upload", "📁 Uploads", "🗂️ Note Coverage", "💳 CC Statements", "🏷️ Review & Categorize", "🏦 Accounts", "🎭 Parties",
     "🧾 Expense Claims", "📊 Reports", "📈 Trading", "🔗 Reconciliation", "🪙 Dhan Recon", "🏦 5paisa Recon",
     "💸 Fund Flow Recon", "💹 Investments", "🎯 Expected & Cross-Check", "📦 Bulk Archive Upload",
 ]
@@ -807,6 +808,79 @@ if _active == "📁 Uploads":
                 delete_upload_batch(b["id"], b["source_file"])
                 st.success("Batch, its transactions, and its stored file (if any) were deleted.")
                 st.rerun()
+
+# ------------------------------------------------------ CC Statements -----
+if _active == "💳 CC Statements":
+    st.caption(
+        "Credit card statements (office/personal/suspense split) ingested into the database, "
+        "per month-cycle, with a check for which cycles look like they're missing and which "
+        "ingested cycles don't sum to a clean whole-rupee total (a sign of a mis-tagged or "
+        "unresolved suspense item)."
+    )
+    CC_CARDS = ["Tata CC", "Kotak CC", "SBI BP (Octane)"]
+    cycles = get_cc_statement_cycles(CC_CARDS)
+    if not cycles:
+        st.info("No credit card statements ingested yet.")
+    else:
+        from collections import defaultdict
+        by_card: dict[str, list[dict]] = defaultdict(list)
+        for c in cycles:
+            by_card[c["bank"]].append(c)
+
+        for card in CC_CARDS:
+            card_cycles = by_card.get(card, [])
+            st.subheader(card)
+            if not card_cycles:
+                st.warning("No statements ingested for this card yet.")
+                continue
+
+            rows = []
+            for c in card_cycles:
+                total = float(c["total"] or 0)
+                rows.append({
+                    "Cycle (month)": f"{c['month_tag'][:4]}-{c['month_tag'][4:6]}" if c["month_tag"] else "?",
+                    "Transactions": c["txn_count"],
+                    "Office": round(float(c["office_total"] or 0), 2),
+                    "Personal": round(float(c["personal_total"] or 0), 2),
+                    "Suspense": round(float(c["suspense_total"] or 0), 2),
+                    "Total": round(total, 2),
+                    "First txn": c["first_txn_date"],
+                    "Last txn": c["last_txn_date"],
+                })
+            cdf = pd.DataFrame(rows).sort_values("Cycle (month)")
+            st.dataframe(one_indexed(cdf), use_container_width=True)
+
+            # Missing-month check: every calendar month between the first and
+            # most recent ingested cycle for this card should have its own row.
+            month_tags = sorted(c["month_tag"] for c in card_cycles if c["month_tag"])
+            if len(month_tags) >= 1:
+                start_y, start_m = int(month_tags[0][:4]), int(month_tags[0][4:6])
+                end_y, end_m = int(month_tags[-1][:4]), int(month_tags[-1][4:6])
+                expected = []
+                y, m = start_y, start_m
+                while (y, m) <= (end_y, end_m):
+                    expected.append(f"{y:04d}{m:02d}")
+                    m += 1
+                    if m > 12:
+                        m = 1
+                        y += 1
+                missing = [mt for mt in expected if mt not in month_tags]
+                if missing:
+                    missing_fmt = ", ".join(f"{mt[:4]}-{mt[4:6]}" for mt in missing)
+                    st.error(f"⚠️ Missing cycle(s) between the earliest and latest ingested: {missing_fmt}")
+                else:
+                    st.success("No gaps between the earliest and latest ingested cycle.")
+                st.caption(
+                    "This only checks for gaps *within* the range already ingested — it can't tell you "
+                    "about cycles before the earliest one here or after the latest one, since there's "
+                    "nothing in the database yet to compare against for those."
+                )
+
+    st.divider()
+    st.caption(
+        "Note: this only covers statements that have been read and entered this way — it does not "
+        "automatically know about a new statement until it's ingested the same way these were."
+    )
 
 # ---------------------------------------------------- Note Coverage tab ----
 if _active == "🗂️ Note Coverage":

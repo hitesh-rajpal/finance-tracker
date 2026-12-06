@@ -430,6 +430,30 @@ def get_batch_transactions(batch_id: str) -> list[dict]:
             return cur.fetchall()
 
 
+def get_cc_statement_cycles(banks: list[str]) -> list[dict]:
+    """One row per (bank, month_tag) cycle among statement-sourced rows for
+    the given card names — office/personal/suspense totals, so a 'which
+    cycle is missing / which one's total looks off' summary can be built
+    without re-deriving the split from raw transactions each time."""
+    with get_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """SELECT bank, month_tag,
+                          MIN(date) AS first_txn_date, MAX(date) AS last_txn_date,
+                          COUNT(*) AS txn_count,
+                          SUM(CASE WHEN is_office THEN amount ELSE 0 END) AS office_total,
+                          SUM(CASE WHEN NOT is_office AND NOT is_suspense THEN amount ELSE 0 END) AS personal_total,
+                          SUM(CASE WHEN is_suspense THEN amount ELSE 0 END) AS suspense_total,
+                          SUM(amount) AS total
+                   FROM transactions
+                   WHERE source = 'statement' AND bank = ANY(%s)
+                   GROUP BY bank, month_tag
+                   ORDER BY bank, month_tag""",
+                (banks,),
+            )
+            return cur.fetchall()
+
+
 def update_transaction(txn_id: str, category: str, is_office: bool, parties: list[str] | None = None,
                         particulars: str | None = None, month_tag: str | None = None,
                         tags: list[str] | None = None, is_suspense: bool = False):
