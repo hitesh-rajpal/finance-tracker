@@ -23,7 +23,7 @@ import pdfplumber
 
 from parsers.statement_parser import PasswordRequired
 
-TRADE_DATE_RE = re.compile(r"TRADE DATE\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})")
+TRADE_DATE_RE = re.compile(r"TRADE DATE\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})", re.IGNORECASE)
 # Require at least one digit: on blank BSE notes the next token is the column
 # header "BSE", which is not a contract number.
 # Match contract note headers - capture the contract number and the segment labels
@@ -37,6 +37,7 @@ CONTRACT_NOTE_SPLIT_RE = re.compile(
 NET_RE = re.compile(r"Net Amount (Receivable|Payable) by Client\s+(.*)")
 OBLIGATION_RE = re.compile(r"Payin Payout Obligation\s+#?\s*(-?[\d,]+\.\d{2})")
 AMT_PAIR_RE = re.compile(r"([-\d,]+\.\d{2})\s*(Cr|Dr)")
+PLAIN_AMT_RE = re.compile(r"(-?[\d,]+\.\d{2})")
 POSITION_RE = re.compile(
     r"^(FUTSTK|FUTIDX|OPTSTK|OPTIDX)\s+(.+?)\s+(B|S)\s+([\d,]+)\s+"
     r"(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)"
@@ -56,6 +57,38 @@ COMMODITY_TRADE_RE = re.compile(
     r"(-?[\d,]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s*$"
 )
 COMMODITY_DESC_RE = re.compile(r"^(OPTFUT|FUTCOM|OPTCOM|FUTIDX|OPTFUT)\s")
+
+# --- Legacy annexure formats (pre-~2022 5paisa Individual notes; the HUF
+# archive only goes back to 2024 so never hits these). Confirmed against
+# 25-file / 1091-trade-line sample (2026-12-06): every trade line in that
+# sample matched one of ANNEXURE_TRADE_RE (current) or these two legacy
+# shapes — nothing fell through uncaught.
+#
+# "Bare side" shape — no exchange prefix on BUY/SELL, an optional literal
+# "D" (delivery) marker right after quantity, then 6 numeric columns:
+# Gross Rate(Rs)/Brokerage/Net Rate/Closing Rate(deriv only)/STT/Net Total.
+# price = the first of those 6 (Gross Rate), value = the last (Net Total) —
+# verified exactly equal to qty * price on multiple real examples (both
+# equity-delivery and F&O trades), so this mapping is trustworthy, not a
+# guess.
+#   order_no order_time trade_no trade_time <description> side qty [D] p1..p6
+OLD_BARE_TRADE_RE = re.compile(
+    r"^(\d{10,})\s+(\d{2}:\d{2}:\d{2})\s+(\d{4,})\s+(\d{2}:\d{2}:\d{2})\s+(.+?)\s+"
+    r"(BUY|SELL)\s+(-?[\d,]+)\s+(?:D\s+)?"
+    r"(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s*$"
+)
+# "Exchange-prefixed" legacy shape (e.g. "NSE-SELL"), seen in two sub-variants
+# that only differ by one optional trailing number (a derivatives-only
+# closing-rate column that's ~0 on a same-day trade with nothing carried
+# forward). price = p1 (Gross Rate), value = p4 (Net Total) in both — the
+# optional 5th number, when present, is that trailing closing-rate column,
+# not part of the value.
+#   order_no order_time trade_no trade_time <description> EXCH-SIDE qty p1 p2 p3 p4 [p5]
+OLD_PREFIXED_TRADE_RE = re.compile(
+    r"^(\d{10,})\s+(\d{2}:\d{2}:\d{2})\s+(\d{4,})\s+(\d{2}:\d{2}:\d{2})\s+(.+?)\s+"
+    r"((?:NSE|BSE|MCX|NCX)-(?:BUY|SELL))\s+(-?[\d,]+)\s+"
+    r"(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)(?:\s+(-?[\d,.]+))?\s*$"
+)
 
 
 def _num(text: str) -> float:
@@ -78,12 +111,20 @@ def _parse_net(lines: list[str]) -> tuple[float | None, str | None, list[float]]
         return None, None, []
     label = "Receivable" if "Receivable" in net_line else "Payable"
     pairs = AMT_PAIR_RE.findall(net_line)
-    if not pairs:
+    if pairs:
+        amounts = [(_num(amt), side) for amt, side in pairs]
+        total, _side = amounts[-1]
+        signed = total if label == "Receivable" else -total
+        return signed, label, [v if s == "Cr" else -v for v, s in amounts]
+    # Legacy notes print this line as a plain signed number repeated twice
+    # (e.g. "Net Amount Payable by Client -203013.67 -203013.67"), no Cr/Dr
+    # suffix — the number already carries the correct sign, so use it as-is
+    # rather than reapplying the Receivable/Payable sign a second time.
+    plain = PLAIN_AMT_RE.findall(net_line.split("Client", 1)[-1])
+    if not plain:
         return None, label, []
-    amounts = [(_num(amt), side) for amt, side in pairs]
-    total, _side = amounts[-1]
-    signed = total if label == "Receivable" else -total
-    return signed, label, [v if s == "Cr" else -v for v, s in amounts]
+    signed = _num(plain[-1])
+    return signed, label, [signed]
 
 
 def _parse_positions(lines: list[str]) -> list[dict]:
@@ -150,6 +191,40 @@ def _parse_trades(lines: list[str], is_commodity: bool) -> list[dict]:
                 "value": _num(value),
                 "raw_text": line,
             })
+            continue
+
+        m = OLD_BARE_TRADE_RE.match(line)
+        if m:
+            (order_no, order_time, trade_no, trade_time, desc, side, qty,
+             p_gross, _p_brokerage, _p_netrate, _p_closing, _p_stt, p_total) = m.groups()
+            trades.append({
+                "order_no": order_no,
+                "trade_no": trade_no,
+                "time": trade_time,
+                "description": desc.strip(),
+                "side": side,
+                "quantity": abs(_num(qty)),
+                "price": _num(p_gross),
+                "value": _num(p_total),
+                "raw_text": line,
+            })
+            continue
+
+        m = OLD_PREFIXED_TRADE_RE.match(line)
+        if m:
+            order_no, order_time, trade_no, trade_time, desc, exch_side, qty, p1, _p2, _p3, p4, _p5 = m.groups()
+            side = "BUY" if exch_side.endswith("BUY") else "SELL"
+            trades.append({
+                "order_no": order_no,
+                "trade_no": trade_no,
+                "time": trade_time,
+                "description": desc.strip(),
+                "side": side,
+                "quantity": abs(_num(qty)),
+                "price": _num(p1),
+                "value": _num(p4),
+                "raw_text": line,
+            })
     return trades
 
 
@@ -193,7 +268,7 @@ def _parse_single_note(text: str) -> dict | None:
     lines = text.split("\n")
     
     m = TRADE_DATE_RE.search(text)
-    trade_date = _parse_date(m.group(0).split("TRADE DATE", 1)[1]) if m else None
+    trade_date = _parse_date(f"{m.group(1)} {m.group(2)} {m.group(3)}") if m else None
     m = CONTRACT_NO_RE.search(text)
     contract_no = m.group(1) if m else None
     net_amount, net_label, segment_amounts = _parse_net(lines)
