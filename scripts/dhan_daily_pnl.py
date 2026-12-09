@@ -572,8 +572,15 @@ def main() -> int:
     notes = summary[summary["source"] == "contract note"]
     print(f"Window {since} .. {until} | notes={len(notes)} | "
           f"portal days={len(summary) - len(notes)} | legs={int(summary['legs'].sum())}")
+    # Dhan's derivative "Net Total (Before Levies)" already deducts brokerage, so
+    # the walk back to net P&L needs the brokerage added once.  Derive it as a
+    # residual so the components always add up to the total.
+    brokerage_addback = (summary["net"].sum() - summary["fut_mtm"].sum()
+                         - summary["opt_premium"].sum() + summary["charges"].sum())
     print(f"P&L total {summary['net'].sum():,.2f} (futures {summary['fut_mtm'].sum():,.2f} "
-          f"+ option premium {summary['opt_premium'].sum():,.2f} - charges {summary['charges'].sum():,.2f})")
+          f"+ option premium {summary['opt_premium'].sum():,.2f} "
+          f"+ brokerage add-back {brokerage_addback:,.2f} "
+          f"- charges {summary['charges'].sum():,.2f})")
 
     print("\nLEDGER RECONCILIATION (DR = money out of the ledger)")
     header = (f"{'date':<11} {'my P&L':>12} {'my bill':>12} {'equity':>11} {'co pay-in':>12} "
@@ -640,7 +647,7 @@ def main() -> int:
         book = summary[cols]
         readme = pd.DataFrame({
             "Item": [
-                "Window", "Source (to 23-Nov)", "Source (25-Nov onwards)",
+                "Window", "Source (to 25-Nov)", "Source (26-Nov onwards)",
                 "my P&L / net", "my bill (DR)", "company pay-in",
                 "company bill", "check", "equity cash",
                 "opt prem", "auto square-off",
@@ -650,15 +657,16 @@ def main() -> int:
                 f"{since} to {until}",
                 "Dhan contract notes, cross-checked against the note's obligation table",
                 "Dhan portal Global Transaction report; bill and balance from the 30-Nov monthly ledger where held",
-                "Futures mark-to-market + option premium cash, after all charges",
+                "Futures mark-to-market + option premium cash, net of GST/STT/exchange/SEBI/stamp; "
+                "brokerage already sits inside the derivative net total and is added back once",
                 "What Dhan should debit the ledger for the day = -P&L",
                 "Dhan's Pay In / Pay Out Obligation on the contract note",
                 "Dhan's Net Amount Receivable (CR) / Payable (DR) on the contract note",
                 "company bill - my bill - equity cash. 0.00 means both agree. "
                 "On portal-CSV days the bill is the F&O entry only; equity settles separately",
                 "Delivery purchases: positive = money out of the ledger",
-                "Net option premium on the bill date: sales received minus purchases paid. "
-                "Cash booked on trade date, not a mark-to-market of an open option",
+                "Net option premium on the bill date: sales received minus purchases paid, "
+                "before brokerage. Cash booked on trade date, not a mark-to-market of an open option",
                 "Positions that expired worthless (Dhan 'OTM Expired' table / zero-value expiry row)",
                 "Company ledger balance after the day's bill (CR positive)",
                 "26 & 27 Nov: ledger has a bill but no contract note and no portal rows; "

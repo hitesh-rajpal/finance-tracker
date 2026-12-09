@@ -2,8 +2,8 @@
 
 Window: **01-Oct-2026 to 08-Dec-2026**.
 
-* To 23-Nov: built from the 36 contract notes, every day cross-checked against the note's own obligation table.
-* 25-Nov onwards: built from Dhan's portal Global Transaction report; the bill and running balance come from the 30-Nov monthly ledger where it exists.
+* To 25-Nov: built from the 37 contract notes, every day cross-checked against the note's own obligation table.
+* 26-Nov onwards: built from Dhan's portal Global Transaction report; the bill and running balance come from the 30-Nov monthly ledger where it exists.
 
 ## Day summary (INR)
 
@@ -45,7 +45,7 @@ Window: **01-Oct-2026 to 08-Dec-2026**.
 | 19-Nov-2026 | Thu | 2 | 68,942.50 | -4,603.00 | 64,339.50 | 55.31 | 64,324.19 | -64,324.19 | 0.00 | -64,379.50 | -64,324.19 | 0.00 | 371,237.58 | 0.00 | 0 | contract note |
 | 20-Nov-2026 | Fri | 2 | 64,498.50 | 13,843.75 | 78,342.25 | 74.03 | 78,308.22 | -78,308.22 | 0.00 | -78,382.25 | -78,308.22 | 0.00 | 449,545.80 | 0.00 | 0 | contract note |
 | 23-Nov-2026 | Mon | 15 | -108,315.00 | -116,640.00 | -224,955.00 | 2,073.70 | -226,808.70 | 226,808.70 | 0.00 | 224,735.00 | 226,808.70 | 0.00 | 122,737.10 | 95,805.25 | 4 | contract note |
-| 25-Nov-2026 | Wed | 17 | 44,825.75 | 4,160.00 | 48,985.75 | 31.35 | 48,954.40 | -48,954.40 | -0.00 | -48,985.75 | -48,954.40 | 0.00 | 171,691.50 | 0.00 | 0 | monthly ledger |
+| 25-Nov-2026 | Wed | 1 | 44,825.75 | 4,140.00 | 48,965.75 | 31.35 | 48,954.40 | -48,954.40 | 0.00 | -48,985.75 | -48,954.40 | 0.00 | 171,691.50 | 0.00 | 0 | contract note |
 | 26-Nov-2026 | Thu | 0 |  |  |  |  |  |  | 0.00 |  | -22,952.75 |  | 194,644.25 | 0.00 | 0 | monthly ledger |
 | 27-Nov-2026 | Fri | 0 |  |  |  |  |  |  | 0.00 |  | 80,711.25 |  | 113,933.00 | 0.00 | 0 | monthly ledger |
 | 30-Nov-2026 | Mon | 17 | 57,910.75 | 5,000.01 | 62,910.76 | 33.72 | 62,877.04 | -62,877.04 | -0.00 | -62,910.75 | -62,877.04 | 0.00 | 176,810.04 | 0.00 | 0 | monthly ledger |
@@ -57,7 +57,7 @@ Window: **01-Oct-2026 to 08-Dec-2026**.
 
 ## Totals
 
-* Net P&L: **-29,988.68** (futures 346,437.75 + option premium -364,805.50 - charges 14,220.93)
+* Net P&L: **-29,988.68** (futures 346,437.75 + option premium -364,825.50 + brokerage add-back 2,620.00 - charges 14,220.93)
 * Equity delivery cash: 7,706.95 DR
 * Company bill on days with P&L: 39,014.03
 * Largest reconciliation difference: 0.00
@@ -69,9 +69,9 @@ Window: **01-Oct-2026 to 08-Dec-2026**.
 | Column | Meaning |
 |---|---|
 | Fut MTM | Futures marked to the closing rate: carried-in at yesterday's close, carried-out at today's close. |
-| Opt prem | Net option premium on the bill date - sales received minus purchases paid. It is cash, not a mark-to-market of an open option. |
-| Day P&L | Fut MTM + Opt prem, before charges. |
-| Net P&L | Day P&L minus brokerage, GST, STT, exchange, SEBI, stamp duty. |
+| Opt prem | Net option premium on the bill date - sales received minus purchases paid, before brokerage. It is cash, not a mark-to-market of an open option. |
+| Day P&L | Fut MTM + Opt prem, before levies. |
+| Net P&L | Day P&L minus GST, STT, exchange, SEBI and stamp duty. Brokerage is already inside Day P&L: Dhan's derivative net total deducts it. |
 | My bill (DR) | What Dhan should debit the ledger = -Net P&L. |
 | Equity cash | Delivery purchases: positive = money out of the ledger. |
 | Co pay-in | Dhan's own Pay In / Pay Out Obligation. |

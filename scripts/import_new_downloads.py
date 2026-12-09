@@ -27,6 +27,16 @@ FIVEPAISA = BASE / "5paisa_HUF_52598262"
 AS_ON = re.compile(r"Holding Statement As On (\d{4}-\d{2}-\d{2})", re.I)
 PERIOD = re.compile(r"(\d{2}-\d{2}-\d{4})_(\d{2}-\d{2}-\d{4})")
 
+DHAN_PASSWORD = "HVXPR6879F"
+NOTE_DATE = re.compile(r"Contract Date\s*:\s*(\d{2})-(\d{2})-(\d{4})")
+SOA_PERIOD = re.compile(
+    r"Statement of Accounts?\s*-\s*Funds for the period\s*"
+    r"(\d{2}/\d{2}/\d{4})\s*To\s*(\d{2}/\d{2}/\d{4})", re.I)
+LEDGER_PERIOD = re.compile(
+    r"Trading ledger\)?\s*from\s*(\d{4}-\d{2}-\d{2})\s*To\s*(\d{4}-\d{2}-\d{2})",
+    re.I | re.S)
+CONTRACT_DIRS = {"Contract_Notes"}
+
 
 def sha(path: Path) -> str:
     h = hashlib.sha256()
@@ -67,6 +77,42 @@ def holding_as_on(path: Path) -> date | None:
     return date(y, mo, d)
 
 
+def pdf_text(path: Path, pages: int = 2) -> str:
+    for pwd in (DHAN_PASSWORD, ""):
+        try:
+            with pdfplumber.open(path, password=pwd) as pdf:
+                return "\n".join((p.extract_text() or "") for p in pdf.pages[:pages])
+        except Exception:
+            continue
+    return ""
+
+
+def dhan_pdf_target(path: Path) -> tuple[str, Path] | None:
+    """Name a Dhan statement saved from the website by what is printed inside it."""
+    text = pdf_text(path)
+    if not text:
+        return None
+
+    m = NOTE_DATE.search(text)
+    if m and "CONTRACT NOTE" in text.upper():
+        d = date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        return ("dhan contract note",
+                DHAN / "Contract_Notes" / fy_folder(d) / f"ContractNote_{d.isoformat()}.pdf")
+
+    m = SOA_PERIOD.search(text.replace("\n", " "))
+    if m:
+        start, end = (date(int(v[-4:]), int(v[3:5]), int(v[:2])) for v in m.groups())
+        return ("dhan funds SOA",
+                DHAN / "Funds_Statements" / fy_folder(end) / f"Funds_SOA_{start.isoformat()}_to_{end.isoformat()}.pdf")
+
+    m = LEDGER_PERIOD.search(text.replace("\n", " "))
+    if m:
+        end = date.fromisoformat(m.group(2))
+        return ("dhan monthly ledger",
+                DHAN / "Ledger" / f"Monthly_Ledger_{end.isoformat()}.pdf")
+    return None
+
+
 def target(path: Path) -> tuple[str, Path] | None:
     name = path.name
     low = name.lower()
@@ -94,6 +140,9 @@ def target(path: Path) -> tuple[str, Path] | None:
         stem = f"Holding_{as_on.isoformat()}.pdf" if as_on else name
         return f"5paisa holdings (as on {as_on})", FIVEPAISA / "Holdings" / stem
 
+    if low.endswith(".pdf"):
+        return dhan_pdf_target(path)
+
     return None
 
 
@@ -117,6 +166,7 @@ def main() -> int:
                 existing.setdefault(sha(f), f)
 
     moved, duplicates, unknown = [], [], []
+    conflicts: list[tuple[str, Path]] = []
     for f in files:
         dest_row = target(f)
         if not dest_row:
@@ -129,6 +179,12 @@ def main() -> int:
             continue
         existing[digest] = dest  # so a second copy in this batch is caught too
 
+        if dest.exists() and dest.parent.name in CONTRACT_DIRS:
+            # A "ContractNote_<date>_v2.pdf" would be picked up by the P&L builder
+            # as a second note for the same day, so never mint one: keep the
+            # original and flag it.
+            conflicts.append((f.name, dest))
+            continue
         if dest.exists():
             print(f"  ! exists with different content: {dest.relative_to(BASE)}")
             dest = dest.with_name(f"{dest.stem}_v2{dest.suffix}")
@@ -140,9 +196,12 @@ def main() -> int:
         print(f"[duplicate] {src_name}\n    same as {hit.relative_to(BASE)}")
     for name in unknown:
         print(f"[no rule] {name}")
+    for src_name, dest in conflicts:
+        print(f"[conflict] {src_name}\n    {dest.relative_to(BASE)} already exists with different content")
 
     if not args.apply:
-        print(f"\nDRY RUN: {len(moved)} to move, {len(duplicates)} duplicates, {len(unknown)} unknown.")
+        print(f"\nDRY RUN: {len(moved)} to move, {len(duplicates)} duplicates, "
+              f"{len(unknown)} unknown, {len(conflicts)} conflicts.")
         return 0
 
     for _, src, dest, digest in moved:
@@ -161,7 +220,8 @@ def main() -> int:
     for src_name, _ in duplicates:
         (NEW / src_name).unlink()
 
-    print(f"\nDONE: moved {len(moved)}, removed {len(duplicates)} duplicate(s), ignored {len(unknown)}.")
+    print(f"\nDONE: moved {len(moved)}, removed {len(duplicates)} duplicate(s), "
+          f"ignored {len(unknown)} unknown, {len(conflicts)} conflict(s).")
     return 0
 
 

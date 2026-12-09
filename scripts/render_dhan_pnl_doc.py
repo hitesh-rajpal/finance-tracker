@@ -24,9 +24,9 @@ def main() -> None:
         "",
         "Window: **01-Oct-2026 to 08-Dec-2026**.",
         "",
-        "* To 23-Nov: built from the 36 contract notes, every day cross-checked "
+        "* To 25-Nov: built from the 37 contract notes, every day cross-checked "
         "against the note's own obligation table.",
-        "* 25-Nov onwards: built from Dhan's portal Global Transaction report; the "
+        "* 26-Nov onwards: built from Dhan's portal Global Transaction report; the "
         "bill and running balance come from the 30-Nov monthly ledger where it exists.",
         "",
         "## Day summary (INR)",
@@ -61,12 +61,17 @@ def main() -> None:
 
     known = m[m["co_net_bill"].notna() & m["my_bill"].notna()]
     gap = m[m["co_net_bill"].notna() & m["my_bill"].isna()]
+    # Dhan's derivative "Net Total (Before Levies)" already deducts brokerage, so
+    # net P&L adds it back once; show that add-back so the components reconcile.
+    brokerage_addback = (m["net"].sum() - m["fut_mtm"].sum()
+                         - m["opt_premium"].sum() + m["charges"].sum())
     lines += [
         "",
         "## Totals",
         "",
         f"* Net P&L: **{m['net'].sum():,.2f}** "
         f"(futures {m['fut_mtm'].sum():,.2f} + option premium {m['opt_premium'].sum():,.2f} "
+        f"+ brokerage add-back {brokerage_addback:,.2f} "
         f"- charges {m['charges'].sum():,.2f})",
         f"* Equity delivery cash: {m['equity_cash'].sum():,.2f} DR",
         f"* Company bill on days with P&L: {known['co_net_bill'].sum():,.2f}",
@@ -83,10 +88,11 @@ def main() -> None:
         "|---|---|",
         "| Fut MTM | Futures marked to the closing rate: carried-in at yesterday's close, "
         "carried-out at today's close. |",
-        "| Opt prem | Net option premium on the bill date - sales received minus purchases paid. "
-        "It is cash, not a mark-to-market of an open option. |",
-        "| Day P&L | Fut MTM + Opt prem, before charges. |",
-        "| Net P&L | Day P&L minus brokerage, GST, STT, exchange, SEBI, stamp duty. |",
+        "| Opt prem | Net option premium on the bill date - sales received minus purchases paid, "
+        "before brokerage. It is cash, not a mark-to-market of an open option. |",
+        "| Day P&L | Fut MTM + Opt prem, before levies. |",
+        "| Net P&L | Day P&L minus GST, STT, exchange, SEBI and stamp duty. Brokerage is "
+        "already inside Day P&L: Dhan's derivative net total deducts it. |",
         "| My bill (DR) | What Dhan should debit the ledger = -Net P&L. |",
         "| Equity cash | Delivery purchases: positive = money out of the ledger. |",
         "| Co pay-in | Dhan's own Pay In / Pay Out Obligation. |",
