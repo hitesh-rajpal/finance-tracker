@@ -25,18 +25,23 @@ DATE_PATTERNS = [
 
 
 def file_date(name: str) -> date | None:
+    """Latest date in a filename.
+
+    Period exports carry two dates (from/to); the *to* date is the coverage
+    date, so take the maximum rather than the first match.
+    """
+    found: list[date] = []
     for i, pat in enumerate(DATE_PATTERNS):
-        m = pat.search(name)
-        if not m:
-            continue
-        groups = m.groups()
-        try:
-            if i == 2:
-                return date(int(groups[2]), int(groups[1]), int(groups[0]))
-            return date(int(groups[0]), int(groups[1]), int(groups[2]))
-        except ValueError:
-            continue
-    return None
+        for m in pat.finditer(name):
+            groups = m.groups()
+            try:
+                if i == 2:
+                    found.append(date(int(groups[2]), int(groups[1]), int(groups[0])))
+                else:
+                    found.append(date(int(groups[0]), int(groups[1]), int(groups[2])))
+            except ValueError:
+                continue
+    return max(found) if found else None
 
 
 def is_trading_day(d: date) -> bool:
