@@ -117,6 +117,10 @@ def target(path: Path) -> tuple[str, Path] | None:
     name = path.name
     low = name.lower()
 
+    # Dhan positions CSV from browser download
+    if low.startswith("positions_") and low.endswith(".csv"):
+        return "dhan positions csv", DHAN / "Position_MTM" / name
+
     if low.startswith("dhan_") and low.endswith(".csv"):
         clean = re.sub(r" \(\d+\)(?=\.csv$)", "", name, flags=re.I)
         kind = "Funds_Summary" if "funds_summary" in low else (
@@ -144,6 +148,99 @@ def target(path: Path) -> tuple[str, Path] | None:
         return dhan_pdf_target(path)
 
     return None
+
+
+def parse_dhan_positions_csv(path: Path) -> list[dict]:
+    """Parse Dhan positions CSV and convert to position MTM format."""
+    import pandas as pd
+    try:
+        df = pd.read_csv(path)
+    except Exception as e:
+        print(f"  Failed to read CSV: {e}")
+        return []
+
+    # Normalize column names
+    df.columns = [c.strip().lower().replace(" ", "_") for c in df.columns]
+
+    # Expected columns (Dhan web export format)
+    # symbol, qty, avg_price, current_price, pnl, product_type, exchange, etc.
+    col_map = {
+        "symbol": ["symbol", "scrip", "instrument"],
+        "qty": ["qty", "quantity", "net_qty", "net_quantity"],
+        "avg_price": ["avg_price", "average_price", "buy_avg_price", "avg_buy_price"],
+        "current_price": ["current_price", "ltp", "last_price", "market_price"],
+        "side": ["side", "position_type", "type"],  # LONG/SHORT
+        "product": ["product", "product_type", "segment"],
+        "exchange": ["exchange", "exch"],
+    }
+
+    def find_col(possible: list[str]) -> str | None:
+        for c in possible:
+            if c in df.columns:
+                return c
+        return None
+
+    cols = {k: find_col(v) for k, v in col_map.items()}
+    if not cols["symbol"] or not cols["qty"]:
+        print(f"  CSV missing required columns. Found: {list(df.columns)}")
+        return []
+
+    out = []
+    for _, row in df.iterrows():
+        symbol = str(row[cols["symbol"]]).strip()
+        if not symbol or symbol.lower() == "nan":
+            continue
+        try:
+            qty = float(row[cols["qty"]])
+        except (ValueError, TypeError):
+            continue
+        if qty == 0:
+            continue
+
+        # Determine side
+        side = "LONG"
+        if cols["side"] and pd.notna(row[cols["side"]]):
+            side_val = str(row[cols["side"]]).strip().upper()
+            if side_val in ("SHORT", "SELL", "S"):
+                side = "SHORT"
+
+        # Get prices
+        avg_price = 0.0
+        if cols["avg_price"] and pd.notna(row[cols["avg_price"]]):
+            try:
+                avg_price = float(row[cols["avg_price"]])
+            except (ValueError, TypeError):
+                pass
+
+        current_price = 0.0
+        if cols["current_price"] and pd.notna(row[cols["current_price"]]):
+            try:
+                current_price = float(row[cols["current_price"]])
+            except (ValueError, TypeError):
+                pass
+
+        # Lot size heuristic
+        lot_size = 75
+        if "BANKNIFTY" in symbol.upper():
+            lot_size = 25
+        elif "FINNIFTY" in symbol.upper():
+            lot_size = 40
+        elif "NIFTY" in symbol.upper() and ("CE" in symbol.upper() or "PE" in symbol.upper()):
+            lot_size = 75
+        # Stock options vary, default 75
+
+        out.append({
+            "trade_date": date.today().isoformat(),
+            "contract": symbol,
+            "side": side,
+            "qty": abs(qty),
+            "avg_price": avg_price,
+            "close_price": current_price,
+            "lot_size": lot_size,
+            "exchange": str(row[cols["exchange"]]).strip().upper() if cols["exchange"] and pd.notna(row[cols["exchange"]]) else "NSE",
+            "notes": f"Imported from {path.name}",
+        })
+    return out
 
 
 def main() -> int:
@@ -217,6 +314,19 @@ def main() -> int:
                         continue
                     (extract / Path(info.filename).name).write_bytes(zf.read(info))
             print(f"  extracted -> {extract.relative_to(BASE)}")
+
+        # If it's a Dhan positions CSV, parse and save to Position_MTM store
+        if "positions" in dest.name.lower() and dest.suffix.lower() == ".csv":
+            print(f"  parsing positions CSV...")
+            positions = parse_dhan_positions_csv(dest)
+            if positions:
+                from dhan_position_mtm import PositionMTM
+                mtm = PositionMTM()
+                for pos in positions:
+                    mtm.add_from_dict(pos)
+                print(f"  saved {len(positions)} positions to MTM store")
+            else:
+                print(f"  no valid positions found in CSV")
     for src_name, _ in duplicates:
         (NEW / src_name).unlink()
 

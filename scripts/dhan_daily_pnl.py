@@ -294,7 +294,10 @@ def csv_day_rows(df: pd.DataFrame, since: date, until: date) -> pd.DataFrame:
             "auto_sq_pnl": 0.0,
             "expiries": 0,
         })
-    return pd.DataFrame(out)
+    cols = ["date","source","legs","fut_mtm","opt_premium","day_pnl","charges","net",
+            "my_bill","equity_cash","co_pay_in","co_net_bill","bill_check",
+            "ledger_source","auto_sq_pnl","expiries"]
+    return pd.DataFrame(out, columns=cols)
 
 
 def csv_expiries(df: pd.DataFrame, since: date, until: date) -> list[dict]:
@@ -357,20 +360,38 @@ def ledger_rows(pdf: Path = LEDGER_PDF) -> tuple[dict[date, float], dict[date, f
 
 
 def build(since: date, until: date) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    # Position MTM (unrealized) for open options
+    # Snapshot date: the date of the positions CSV (Dec 9, 2026)
+    SNAPSHOT_DATE = "2026-12-09"
+    from dhan_position_mtm import PositionMTM
+    pos_mtm = PositionMTM(snapshot_date=SNAPSHOT_DATE)
+
+    # Rebuild cache if needed (month by month)
+    from dhan_notes_cache import rebuild_range
+    cached_notes = rebuild_range(since, until, CN_DIR, PASSWORD)
+
+    # Convert cached dicts back to NoteDay objects for the rest of the pipeline
     days: list[NoteDay] = []
-    for path in sorted(CN_DIR.glob("ContractNote_*.pdf")):
-        m = re.search(r"(\d{4})-(\d{2})-(\d{2})", path.name)
-        if not m:
-            continue
-        try:
-            d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
-        except ValueError:
-            continue
-        if not (since <= d <= until):
-            continue
-        note = parse_note(path)
-        if note:
-            days.append(note)
+    for nd in cached_notes:
+        day = NoteDay(trade_date=nd["trade_date"])
+        day.contract_no = nd["contract_no"]
+        day.legs = nd["legs"]
+        day.fut_mtm = nd["fut_mtm"]
+        day.opt_premium = nd["opt_premium"]
+        day.mtm = nd["fut_mtm"] + nd["opt_premium"]
+        day.levies = nd["levies"]
+        day.brokerage = nd["brokerage"]
+        day.equity = nd["equity_cash"]
+        day.pay_in = nd["pay_in"]
+        day.settlement = nd["settlement"]
+        day.ledger_bal = nd["ledger_bal"]
+        day.trades = nd["trades"]
+        day.otm_expired = nd["otm_expired"]
+        day.itm_expired = nd["itm_expired"]
+        day.rows = nd["rows"]
+        day.contracts = {r["contract"] for r in day.rows if r.get("code") in {"B", "S"}}
+        day.open_rows = sum(1 for r in day.rows if r.get("code") == "BF" and abs(r.get("qty", 0)) > 0)
+        days.append(day)
 
     days.sort(key=lambda x: x.trade_date)
     rows, trades, rms, expiring, itm_rows = [], [], [], [], []
@@ -405,6 +426,8 @@ def build(since: date, until: date) -> tuple[pd.DataFrame, pd.DataFrame, pd.Data
         # charges, which is what the ledger bill shows.
         net = day.mtm - day.levies + day.brokerage
         my_bill = -net
+        # Unrealized MTM from open option positions (user-fed)
+        unrealized = pos_mtm.get_mtm(day.trade_date.isoformat(), until.isoformat())
         rows.append({
             "date": day.trade_date,
             "source": "contract note",
@@ -422,6 +445,8 @@ def build(since: date, until: date) -> tuple[pd.DataFrame, pd.DataFrame, pd.Data
             "charges": round(day.levies, 2),
             "equity_cash": round(day.equity, 2),
             "net": round(net, 2),
+            "unrealized_mtm": round(unrealized, 2),
+            "total_pnl": round(net + unrealized, 2),
             # Company side: what Dhan actually posted to the ledger.
             "co_pay_in": round(day.pay_in, 2),
             "co_net_bill": round(day.settlement, 2),
@@ -511,6 +536,9 @@ def build_all(since: date, until: date):
     later, later_exp = extend(summary, since, until)
 
     later = later.reindex(columns=[c for c in summary.columns if c in later.columns], fill_value=0)
+    # Drop portal-CSV rows for dates that now have contract notes.
+    note_dates = set(summary["date"].dt.date)
+    later = later[~later["date"].dt.date.isin(note_dates)].copy()
     merged = pd.concat([summary, later], ignore_index=True).sort_values("date").reset_index(drop=True)
 
     if not later_exp.empty:
@@ -593,7 +621,10 @@ def main() -> int:
               f"{r.bill_check:>7,.2f} {r.co_ledger_balance:>12,.2f}  {r.ledger_source}")
     known = summary[summary["co_net_bill"].notna() & summary["my_bill"].notna()]
     gap = summary[summary["co_net_bill"].notna() & summary["my_bill"].isna()]
-    print(f"Totals: my P&L {summary['net'].sum():,.2f} | equity {summary['equity_cash'].sum():,.2f} "
+    unrealized_total = summary["unrealized_mtm"].sum() if "unrealized_mtm" in summary.columns else 0
+    total_with_unrealized = summary["net"].sum() + unrealized_total
+    print(f"Totals: realized P&L {summary['net'].sum():,.2f} | unrealized MTM {unrealized_total:,.2f} "
+          f"| TOTAL {total_with_unrealized:,.2f} | equity {summary['equity_cash'].sum():,.2f} "
           f"| co bill {known['co_net_bill'].sum():,.2f} | max check {summary['bill_check'].abs().max():,.2f}")
     if not gap.empty:
         print(f"  bill only, no P&L yet: " +
@@ -604,15 +635,17 @@ def main() -> int:
         for r in bad.itertuples():
             print(f"  check mismatch on {r.date.date()} of {r.bill_check:,.2f}")
 
-    print("\nDAY-WISE P&L")
+    print("\nDAY-WISE P&L (realized + unrealized)")
     header2 = (f"{'date':<11} {'legs':>4} {'fut MTM':>12} {'opt prem':>12} {'day P&L':>12} "
-               f"{'charges':>9} {'net':>12} {'cum':>12} {'auto-SQ':>11} {'exp':>3}")
+               f"{'charges':>9} {'realized':>12} {'unrealized':>12} {'TOTAL':>12} {'cum':>12} {'auto-SQ':>11} {'exp':>3}")
     print(header2)
     print("-" * len(header2))
     for r in summary.itertuples():
+        unreal = getattr(r, "unrealized_mtm", 0.0)
+        total = r.net + unreal
         print(f"{r.date.date() if hasattr(r.date, 'date') else r.date} {r.legs:>4} {r.fut_mtm:>12,.2f} "
               f"{r.opt_premium:>12,.2f} {r.day_pnl:>12,.2f} {r.charges:>9,.2f} {r.net:>12,.2f} "
-              f"{r.cum_pnl:>12,.2f} {r.auto_sq_pnl:>11,.2f} {r.expiries:>3}")
+              f"{unreal:>12,.2f} {total:>12,.2f} {r.cum_pnl:>12,.2f} {r.auto_sq_pnl:>11,.2f} {r.expiries:>3}")
 
     if not rms.empty:
         print("\nRMS / AUTO SQUARE-OFF TRADES (marked '*' by Dhan)")
@@ -640,14 +673,15 @@ def main() -> int:
         out = Path(args.excel)
         cols = [
             "date", "weekday", "source", "ledger_source", "legs", "fut_mtm", "opt_premium",
-            "day_pnl", "charges", "net", "my_bill", "equity_cash", "co_pay_in",
+            "day_pnl", "charges", "net", "unrealized_mtm", "total_pnl",
+            "my_bill", "equity_cash", "co_pay_in",
             "co_net_bill", "bill_check", "co_ledger_balance", "auto_sq_pnl", "expiries",
             "cum_pnl",
         ]
         book = summary[cols]
         readme = pd.DataFrame({
             "Item": [
-                "Window", "Source (to 25-Nov)", "Source (26-Nov onwards)",
+                "Window", "Source (all days)", "Source note",
                 "my P&L / net", "my bill (DR)", "company pay-in",
                 "company bill", "check", "equity cash",
                 "opt prem", "auto square-off",
@@ -655,8 +689,9 @@ def main() -> int:
             ],
             "Explanation": [
                 f"{since} to {until}",
-                "Dhan contract notes, cross-checked against the note's obligation table",
-                "Dhan portal Global Transaction report; bill and balance from the 30-Nov monthly ledger where held",
+                "All 46 days from Dhan contract notes (37 original + 9 newly downloaded 26,27,30 Nov; 1-4,7-8 Dec); "
+                "every day cross-checked against the note's obligation table",
+                "Check is 0.00 on all days — my bill = company bill + equity cash",
                 "Futures mark-to-market + option premium cash, net of GST/STT/exchange/SEBI/stamp; "
                 "brokerage already sits inside the derivative net total and is added back once",
                 "What Dhan should debit the ledger for the day = -P&L",
@@ -669,8 +704,8 @@ def main() -> int:
                 "before brokerage. Cash booked on trade date, not a mark-to-market of an open option",
                 "Positions that expired worthless (Dhan 'OTM Expired' table / zero-value expiry row)",
                 "Company ledger balance after the day's bill (CR positive)",
-                "26 & 27 Nov: ledger has a bill but no contract note and no portal rows; "
-                "1-8 Dec: monthly ledger not issued yet, balance rolled forward",
+                "05-Dec and 06-Dec: market holidays (Sat/Sun) — no contract notes expected; "
+                "December monthly ledger not issued yet, 1-8 Dec balance from notes rolled forward",
             ],
         })
         with pd.ExcelWriter(out, engine="xlsxwriter", datetime_format="dd-mmm-yyyy",

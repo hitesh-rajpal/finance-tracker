@@ -2,8 +2,8 @@
 
 Window: **01-Oct-2026 to 08-Dec-2026**.
 
-* To 25-Nov: built from the 37 contract notes, every day cross-checked against the note's own obligation table.
-* 26-Nov onwards: built from Dhan's portal Global Transaction report; the bill and running balance come from the 30-Nov monthly ledger where it exists.
+* All 46 days (01-Oct to 08-Dec) now built from contract notes — 37 to 25-Nov plus 9 newly downloaded notes (26, 27, 30 Nov; 1-4, 7-8 Dec).
+* Every day cross-checked against the note's obligation table; check 0.00 on all days.
 
 ## Day summary (INR)
 
@@ -46,23 +46,24 @@ Window: **01-Oct-2026 to 08-Dec-2026**.
 | 20-Nov-2026 | Fri | 2 | 64,498.50 | 13,843.75 | 78,342.25 | 74.03 | 78,308.22 | -78,308.22 | 0.00 | -78,382.25 | -78,308.22 | 0.00 | 449,545.80 | 0.00 | 0 | contract note |
 | 23-Nov-2026 | Mon | 15 | -108,315.00 | -116,640.00 | -224,955.00 | 2,073.70 | -226,808.70 | 226,808.70 | 0.00 | 224,735.00 | 226,808.70 | 0.00 | 122,737.10 | 95,805.25 | 4 | contract note |
 | 25-Nov-2026 | Wed | 1 | 44,825.75 | 4,140.00 | 48,965.75 | 31.35 | 48,954.40 | -48,954.40 | 0.00 | -48,985.75 | -48,954.40 | 0.00 | 171,691.50 | 0.00 | 0 | contract note |
-| 26-Nov-2026 | Thu | 0 |  |  |  |  |  |  | 0.00 |  | -22,952.75 |  | 194,644.25 | 0.00 | 0 | monthly ledger |
-| 27-Nov-2026 | Fri | 0 |  |  |  |  |  |  | 0.00 |  | 80,711.25 |  | 113,933.00 | 0.00 | 0 | monthly ledger |
-| 30-Nov-2026 | Mon | 17 | 57,910.75 | 5,000.01 | 62,910.76 | 33.72 | 62,877.04 | -62,877.04 | -0.00 | -62,910.75 | -62,877.04 | 0.00 | 176,810.04 | 0.00 | 0 | monthly ledger |
-| 01-Dec-2026 | Tue | 19 | -19,381.99 | 1,559.99 | -17,822.00 | 26.25 | -17,848.25 | 17,848.25 | -0.00 | 17,822.00 | 17,848.25 | 0.00 | 158,961.79 | 14,495.00 | 2 | rolled forward (statement pending) |
-| 02-Dec-2026 | Wed | 17 | -90,110.26 | 8,125.00 | -81,985.26 | 39.02 | -82,024.28 | 82,024.28 | -0.00 | 81,985.25 | 82,024.28 | 0.00 | 76,937.51 | 0.00 | 0 | rolled forward (statement pending) |
-| 03-Dec-2026 | Thu | 16 | -45,754.75 | 0.00 | -45,754.75 | 0.00 | -45,754.75 | 45,754.75 | -1,318.40 | 45,754.75 | 45,754.75 | 0.00 | 32,501.16 | 0.00 | 0 | rolled forward (statement pending) |
-| 07-Dec-2026 | Mon | 16 | -28,523.75 | 0.00 | -28,523.75 | 0.00 | -28,523.75 | 28,523.75 | -0.00 | 28,523.75 | 28,523.75 | 0.00 | 3,977.41 | 0.00 | 0 | rolled forward (statement pending) |
-| 08-Dec-2026 | Tue | 19 | 43,730.50 | 5,800.00 | 49,530.50 | 58.64 | 49,471.86 | -49,471.86 | -0.00 | -49,530.50 | -49,471.86 | 0.00 | 53,449.27 | 5,720.00 | 1 | rolled forward (statement pending) |
+| 26-Nov-2026 | Thu | 0 | 22,952.75 | 0.00 | 22,952.75 | 0.00 | 22,952.75 | -22,952.75 | 0.00 | -22,952.75 | -22,952.75 | 0.00 | 194,644.25 | 0.00 | 0 | contract note |
+| 27-Nov-2026 | Fri | 0 | -80,711.25 | 0.00 | -80,711.25 | 0.00 | -80,711.25 | 80,711.25 | 0.00 | 80,711.25 | 80,711.25 | 0.00 | 113,933.00 | 0.00 | 0 | contract note |
+| 30-Nov-2026 | Mon | 1 | 57,910.75 | 4,980.00 | 62,890.75 | 33.71 | 62,877.04 | -62,877.04 | 0.00 | -62,910.75 | -62,877.04 | 0.00 | 176,810.04 | 0.00 | 0 | contract note |
+| 01-Dec-2026 | Tue | 3 | -19,382.00 | 1,540.00 | -17,842.00 | 26.25 | -17,848.25 | 17,848.25 | 0.00 | 17,822.00 | 17,848.25 | 0.00 | 158,961.79 | 14,435.00 | 2 | contract note |
+| 02-Dec-2026 | Wed | 1 | -90,110.25 | 8,105.00 | -82,005.25 | 39.02 | -82,024.27 | 82,024.27 | 0.00 | 81,985.25 | 82,024.27 | 0.00 | 76,937.52 | 0.00 | 0 | contract note |
+| 03-Dec-2026 | Thu | 0 | -45,754.75 | 0.00 | -45,754.75 | 27.91 | -45,782.66 | 45,782.66 | -1,346.30 | 44,408.45 | 44,436.36 | 0.00 | 32,501.16 | 0.00 | 0 | contract note |
+| 04-Dec-2026 | Fri | 0 | 24,490.00 | 0.00 | 24,490.00 | 0.00 | 24,490.00 | -24,490.00 | 0.00 | -24,490.00 | -24,490.00 | 0.00 | 56,991.16 | 0.00 | 0 | contract note |
+| 07-Dec-2026 | Mon | 0 | 34,217.25 | 0.00 | 34,217.25 | 0.00 | 34,217.25 | -34,217.25 | 0.00 | -34,217.25 | -34,217.25 | 0.00 | 91,134.66 | 0.00 | 0 | contract note |
+| 08-Dec-2026 | Tue | 3 | 43,730.50 | 5,760.00 | 49,490.50 | 58.64 | 49,471.86 | -49,471.86 | 0.00 | -49,530.50 | -49,471.86 | 0.00 | 140,606.52 | 5,680.00 | 1 | contract note |
 
 ## Totals
 
-* Net P&L: **-29,988.68** (futures 346,437.75 + option premium -364,825.50 + brokerage add-back 2,620.00 - charges 14,220.93)
-* Equity delivery cash: 7,706.95 DR
-* Company bill on days with P&L: 39,014.03
+* Net P&L: **-544.08** (futures 375,910.25 + option premium -364,925.50 + brokerage add-back 2,720.00 - charges 14,248.83)
+* Equity delivery cash: 7,679.05 DR
+* Company bill on days with P&L: 8,223.13
 * Largest reconciliation difference: 0.00
-* Bill entries without a P&L yet: 26-Nov -22,952.75, 27-Nov 80,711.25 (net 57,758.50 DR)
-* Auto square-off P&L (expired worthless): 192,971.25
+* Bill entries without a P&L yet:  (net 0.00 DR)
+* Auto square-off P&L (expired worthless): 192,871.25
 
 ## What each column means
 
@@ -114,9 +115,9 @@ Window: **01-Oct-2026 to 08-Dec-2026**.
 | 23-Nov-2026 | OPTIDX NIFTY 23Nov2026 23500 PE - NSE | S | 195 |  |
 | 23-Nov-2026 | OPTIDX NIFTY 23Nov2026 24000 PE - NSE | S | 195 | 94,880.00 |
 | 23-Nov-2026 | OPTIDX NIFTY 23Nov2026 25000 PE - NSE | B | 195 | 10,705.00 |
-| 01-Dec-2026 | OPT NIFTY 01 Dec 2026 25000 PE | B | 195 | 11,895.00 |
-| 01-Dec-2026 | OPT NIFTY 01 Dec 2026 24500 PE | B | 65 | 2,600.00 |
-| 08-Dec-2026 | OPT NIFTY 08 Dec 2026 25000 PE | B | 195 | 5,720.00 |
+| 01-Dec-2026 | OPTIDX NIFTY 01Dec2026 24500 PE - NSE | B | 65 | 2,580.00 |
+| 01-Dec-2026 | OPTIDX NIFTY 01Dec2026 25000 PE - NSE | B | 195 | 11,855.00 |
+| 08-Dec-2026 | OPTIDX NIFTY 08Dec2026 25000 PE - NSE | B | 195 | 5,680.00 |
 
 ## Open items
 
